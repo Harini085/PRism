@@ -1,1 +1,11 @@
-{"rewrites":[{"source":"/((?!assets/).*)","destination":"/index.html"}]}
+{
+  "rewrites": [
+    {"source": "/dashboard", "destination": "/index.html"},
+    {"source": "/login", "destination": "/index.html"},
+    {"source": "/register", "destination": "/index.html"},
+    {"source": "/new", "destination": "/index.html"},
+    {"source": "/history", "destination": "/index.html"},
+    {"source": "/reports/:id", "destination": "/index.html"}
+  ],
+  "functions": {"api/proxy.js": {"maxDuration": 300}}
+}

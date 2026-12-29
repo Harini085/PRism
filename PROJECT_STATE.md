@@ -1,32 +1,24 @@
-# Project state: PR Sentinel MVP 1.0
+# Project state: PRism 1.2
 
-## Completed
-- Monorepo, lockfiles, environment templates and Windows helper scripts.
-- GitHub public API integration and bounded pagination/source retrieval.
-- Diff parser, eight line rules, Tree-sitter AST checks and five-factor deterministic score.
-- Optional Groq AI integration, configurable supported model, restricted inputs and output validation, robust static fallback.
-- Express orchestration, MongoDB model, local JSON development persistence, health and CRUD/statistics APIs.
-- Responsive React dashboard, new analysis, report, history, settings, JSON export.
-- Unit/API, synthetic integration, live public PR and browser-flow validation.
-- Documentation, screenshots, architecture, deployment guide.
+## Upgraded
+- Optional email/password registration and sign-in with guest mode.
+- MongoDB users and revocable login sessions; private persistent account reports.
+- Existing guest behavior retained; no new environment variables.
+- Glass-themed auth pages and sign-out in header; account changes refresh the workspace.
+- No email verification, password reset or account deletion in this MVP.
+- Anonymous temporary sessions: signed HttpOnly cookies, fixed 24-hour default
+  expiry, session-scoped reports, dashboard and history; no manual access key.
+- Same-origin Vercel and Vite Node proxy with server-only application key.
+- MongoDB compound session index and TTL index; development memory store.
+  Legacy unscoped reports are preserved but hidden from visitors.
+- Public repository branch discovery, default selection, search and branch
+  snapshot analysis pinned to a commit; PR analysis remains available.
+- Separate branch scoring and explicit scan coverage; retained PR risk rules,
+  Groq fallback, prism design, theme toggle and analyzer cold-start handling.
+- Existing dependency and lockfile versions retained.
 
-## API contract
-POST /api/analyze accepts {repositoryUrl, pullRequestNumber} or {demo:true}.
-GET /api/stats, /api/analyses, /api/analyses/:id and DELETE /api/analyses/:id.
-The server never stores changed source/patches. Optional APP_ACCESS_KEY gates API routes.
-FastAPI POST /analyze is internal, requires matching X-Analyzer-Key.
-See docs/api.md.
-
-## Remaining (account-dependent)
-- Test MongoDB Atlas connection using user's cluster and credentials.
-- Test live Groq using user's free API key; verify generated status.
-- Push repository and deploy under user's GitHub/Vercel/Render accounts, then verify live URLs and cross-service configuration.
-- Windows scripts must be exercised on user's machine.
-- Future enhancements: OAuth, webhooks, dependency analysis, cross-file context, CI merge checks, multi-user access.
-
-## Design decisions
-- Use local JSON when MongoDB is not configured, keeping the no-account demo functional.
-- Do not expose public API without auth and durable storage in NODE_ENV=production.
-- GitHub API and source scanning are bounded to protect free quota.
-- Current Groq default is openai/gpt-oss-20b because legacy Llama model is no longer available to free/developer users; actual model availability depends on the user's account.
-- Coverage warnings prevent missing or unsupported source from being treated as a complete review.
+## Verification and deployment
+See docs/validation.md for this release's local checks and docs/deployment.md for
+manual migration of the existing Render, Vercel and Atlas deployment.
+No live service or Git remote was changed by this package. Test live GitHub,
+Atlas, Groq and hosting with the owner's credentials after deploying.

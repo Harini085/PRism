@@ -1,23 +1,51 @@
-# Validation report
+# Validation — PRism 1.1
 
-This records actual local checks performed against the source package. Results reflect the development test environment (Node 24, Python 3.12); the Windows helper scripts were authored but not executed on a Windows machine.
+Validated from the user-provided commit 25c4b2e source archive. Package and lockfile
+versions were preserved byte for byte.
 
 | Check | Result |
 |---|---|
-| Node unit tests | 4/4 passed |
-| Python unit/API tests | 7/7 passed (both Tree-sitter dependencies installed) |
-| React production build | Passed; chart/react code split |
-| Synthetic end-to-end analysis | Passed, 60/100 High, 8 findings, 2 of 2 files scanned by Tree-sitter |
-| API report storage, stats, list, read, delete | Passed using local JSON |
-| Live GitHub retrieval | Passed |
-| Live public PR end-to-end | Passed: expressjs/express PR #7667, 1 file, 1 file scanned with AST, 0 flagged patterns, 10/100 Low at time of test |
-| Browser flow | Passed desktop navigation, new analysis, synthetic report, history search and risk filter |
-| Responsive flow | Passed at 390px viewport with no document horizontal overflow and functioning mobile navigation |
-| Groq sanitized request and failure | Passed with mocked API responses |
-| Live Groq | Not tested; needs user's API key |
-| MongoDB Atlas connection and cloud persistence | Configured integration, not tested; needs user's URI |
-| Vercel and Render deployment | Deployment instructions supplied; not deployed |
+| Node unit/integration tests | 9 passed (including real Express + proxy with separate cookies, cross-session read/delete denial, branch pagination, pinned commit, file caps) |
+| Python unittest | 10 passed (existing diff/AST/AI fallback tests plus branch line mapping, scoring and absent-source validation) |
+| React production build | Passed with the uploaded Vite version |
+| Server-only secret canaries | Absent from built browser assets |
+| Client npm audit | 0 known vulnerabilities at validation time |
+| Server npm audit | 0 known vulnerabilities at validation time |
+| Python pip-audit against requirements.txt | 0 known vulnerabilities at validation time |
+| Local headless browser | Passed: actual frontend, Vite proxy, Express and FastAPI, fixture branch metadata/source; default branch selection, alternate branch analysis, full report, refresh, private history, cross-session denial, PR-mode selection, actual demo analysis, HttpOnly cookie, no sessionStorage |
+| Live public GitHub REST API (no token) + real local Python analyzer | Passed: Harini085/PRism default main, 12 files scanned / 12 AST, 3 findings, score 20, partial coverage; expressjs/express PR #7665, 3 files scanned, 6 findings, score 17. These results reflect the tested commit/PR state, not permanent expected scores. |
+| Real MongoDB Atlas, Groq credentials, live Vercel and Render | Not retested in this package; require the owner's deployed environment |
 
-Synthetic demo includes deliberately fake credential values; report storage and the Groq request omit them. The demo is clearly labeled inside the application. Actual screenshots are in docs/screenshots/ and use the demo only. A low score or zero findings does not establish that code is safe.
+Browser test used a mocked public-repository lookup with synthetic code. A
+separate integration test used the live public GitHub REST API and real analyzer. The underlying Python analyzer and UI were real. The branch
+screenshots in docs/screenshots/branch-selection.png and
+docs/screenshots/branch-report-fixture.png show the synthetic local test.
+Earlier-version screenshots are retained as historical reference. A successful
+dependency audit does not prove the application secure or free of defects.
 
-Reproduce Node/Python checks and the local API smoke test using the README. External PR content can change; the live result is a point-in-time observation, not a benchmark.
+Session-scoping integration tests used the development in-memory store. In
+production the same scoped store functions use MongoDB filters and a TTL index.
+Confirm actual Atlas operations after deploying. No real keys or database URI
+were used in local validation. The free-tier rate counters are in process and
+reset when the service restarts.
+
+The installed Starlette test client emitted a deprecation warning about httpx;
+all tests still passed and pinned dependencies were not changed.
+
+## PRism 1.2 account upgrade
+
+- Node tests: 12 passed, including salted password hashes, signed account-token
+  marker validation, registration, invalid/duplicate account input, account vs
+  guest separation, cross-account read/delete denial, revoked-cookie rejection,
+  logout and re-login with saved history through the actual proxy and Express.
+- Python: 10 tests passed, with the existing Starlette test-client deprecation
+  warning. The analyzer source and dependency pins were unchanged.
+- Vite production build passed.
+- A separate local end-to-end API integration used actual Express, same-origin
+  proxy and real FastAPI analyzer: registered an account, analyzed the built-in
+  demo (8 findings, score 60), logged out, observed empty guest history, signed
+  in again and retrieved the saved report.
+- Account tests used development in-memory storage. Real Atlas account persistence
+  across server restarts, live cloud deployment and browser rendering of the new
+  screens were not verified in this release. Previous 1.1 browser validation and
+  audit results above are historical, not repeated claims for 1.2.

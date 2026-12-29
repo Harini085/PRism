@@ -15,3 +15,14 @@ def calculate(findings, additions, deletions, changed_files, test_changed, sourc
     score = round(sum(WEIGHTS[k]*(v or 0) for k,v in factors.items()))
     level = "Low" if score<=25 else "Medium" if score<=50 else "High" if score<=75 else "Critical"
     return score,level,factors
+
+# Branch snapshots lack a diff and do not measure test changes.
+BRANCH_WEIGHTS = {"security": .45, "defects": .35, "complexity": .20}
+
+def calculate_branch(findings):
+    factors = {key: min(100, sum(SEVERITY[f["severity"]] for f in findings
+                   if f["category"] == category))
+               for key, category in (("security", "Security"), ("defects", "Defect"), ("complexity", "Complexity"))}
+    score = round(sum(BRANCH_WEIGHTS[k] * v for k, v in factors.items()))
+    level = "Low" if score <= 25 else "Medium" if score <= 50 else "High" if score <= 75 else "Critical"
+    return score, level, {**factors, "changeSize": None, "testIndicators": None}

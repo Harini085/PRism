@@ -78,7 +78,11 @@ export async function analyzeFiles(pr) {
       },
 
       body: JSON.stringify({
+        analysisMode: pr.analysisMode || "pr",
         files: pr.files,
+        branchFileCount: pr.branchFileCount,
+        branchEligibleFiles: pr.branchEligibleFiles,
+        branchExcludedFiles: pr.branchExcludedFiles,
         additions: pr.additions,
         deletions: pr.deletions,
         changedFiles: pr.changedFiles,

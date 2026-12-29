@@ -1,3 +1,4 @@
+from bisect import bisect_left
 from rules import finding
 
 try:
@@ -15,12 +16,13 @@ BRANCHES = {"if_statement","elif_clause","for_statement","for_in_statement","whi
 
 def ast_scan(file, lang, source, changed):
     parser = PARSERS.get(lang)
-    if not parser or not source:
+    if not parser or source is None:
         return [], False
     tree = parser.parse(source.encode("utf-8"))
     if tree.root_node.has_error:
         return [], False
     out=[]
+    changed_sorted = sorted(changed) if changed is not None else None
     nodes=[tree.root_node]
     while nodes:
         node=nodes.pop()
@@ -29,10 +31,13 @@ def ast_scan(file, lang, source, changed):
             continue
         start=node.start_point.row+1
         end=node.end_point.row+1
-        if not any(start <= n <= end for n in changed):
-            continue
-        # Report on a changed line inside the relevant function.
-        line=min(n for n in changed if start<=n<=end)
+        if changed_sorted is None:
+            line = start
+        else:
+            i = bisect_left(changed_sorted, start)
+            if i == len(changed_sorted) or changed_sorted[i] > end:
+                continue
+            line = changed_sorted[i]
         todo=[(node,0)]
         branches=0
         max_depth=0
@@ -46,7 +51,7 @@ def ast_scan(file, lang, source, changed):
                 max_depth=max(max_depth, depth)
             todo.extend((child,depth) for child in n.named_children)
         if end-start+1 > 60:
-            out.append(finding("CMP001","Complexity","Medium","Long changed function",file,line,"Split the function into smaller, focused functions."))
+            out.append(finding("CMP001","Complexity","Medium",("Long function" if changed is None else "Long changed function"),file,line,"Split the function into smaller, focused functions."))
         if branches>=10 or max_depth>=4:
-            out.append(finding("CMP002","Complexity","High","Complex changed function",file,line,"Reduce branching and nesting; extract focused helpers and add tests."))
+            out.append(finding("CMP002","Complexity","High",("Complex function" if changed is None else "Complex changed function"),file,line,"Reduce branching and nesting; extract focused helpers and add tests."))
     return out, True

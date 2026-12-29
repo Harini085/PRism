@@ -1,57 +1,93 @@
-# Deployment guide — personal portfolio, no paid services
+# Deployment guide — upgrade of the existing PRism portfolio
 
-The repository is deployment-ready configuration, not an existing deployed service. Use only your accounts and confirm the selected plans, current account eligibility, quotas and any payment requirements before proceeding. Free tiers may change. Do not enable paid usage.
+PRism 1.2 maintains the three existing services: Vercel (React + Node proxy),
+Render Express API, Render Python analyzer, and MongoDB Atlas. The source package
+does not deploy to any account. Confirm your existing free-tier eligibility and
+limits; do not enable paid usage. Node/Python dependency versions are preserved.
 
-## 1. GitHub
+## 1. Apply the update
 
-Initialize a repository from the project root; check that .env files, node_modules, data and virtual environments are ignored. Push to a new repository in your GitHub account. Do not upload tokens or DB credentials.
+1. Back up your existing local repo and check `git status --short`. Commit or stash any unrelated changes.
+2. Extract the updated ZIP **into the existing Git repository root** (the folder
+   containing `client`, `server`, and `analyzer`). It contains no actual `.env`,
+   `.git`, node_modules, or Python virtual environment. Preserve your own local
+   environment files and make sure Git ignores them.
+3. Check `git diff --stat` and run the tests in README. Do not commit secrets.
 
-## 2. MongoDB Atlas
+## 2. Configure the existing Render services before deploying the new code
 
-Create a Free (M0) cluster, limited database user and appropriate network access entry. Get the connection URI and save it directly in the Render Express environment. Never use the local JSON fallback in a cloud service where restarts erase local files. See https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/
+On the Python service (`https://prism-54cd.onrender.com` in the original deployment):
+keep `ANALYZER_API_KEY`, `GROQ_API_KEY`, `GROQ_MODEL`, and `PYTHON_VERSION` unchanged.
+Root `analyzer`, build `pip install -r requirements.txt`, start
+`uvicorn main:app --host 0.0.0.0 --port $PORT`, health path `/health`.
 
-## 3. Render Python service
+On the Express service (`https://prism-api1.onrender.com` in the original deployment):
 
-Create a Web Service from the repo. Root directory: analyzer. Runtime: Python. Build command: `pip install -r requirements.txt`. Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`. Select Free instance if available. Use a supported Python version matching the requirements (3.11 or 3.12 recommended); set PYTHON_VERSION appropriately for your chosen runtime.
+| Key | Value |
+|---|---|
+| NODE_ENV | production |
+| NODE_VERSION | Keep your current compatible Node version |
+| MONGODB_URI | Keep your Atlas URI |
+| GITHUB_TOKEN | Keep your limited read-only GitHub token |
+| ANALYZER_URL | https://prism-54cd.onrender.com |
+| ANALYZER_API_KEY | Exact existing Python analyzer key |
+| APP_ACCESS_KEY | Keep the existing strong random key (at least 32 characters) |
+| SESSION_SECRET | Keep the existing different, strong random key (at least 32 characters) |
+| SESSION_TTL_HOURS | 24 |
 
-Set ANALYZER_API_KEY (random long value), GROQ_API_KEY (optional), GROQ_MODEL (available model). Confirm /health returns a successful JSON response. Save the service HTTPS base URL.
+Generate each random secret separately with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+Copy the output privately to the appropriate environment field. Do not share it.
+If upgrading from 1.1, retain existing keys. For an older version that exposed the application key in browser sessionStorage, rotate it and coordinate the replacement on Vercel and Render. No new environment variables are needed for account authentication. Mongoose initializes the User and AccountSession collections and new report indexes at startup.
+Keep the Render root `server`, build command `npm ci`, start command `npm start`,
+health path `/api/health`. The old CLIENT_URL and TRUST_PROXY variables are no
+longer used; the browser communicates with a same-origin proxy.
 
-## 4. Render Express API
+## 3. Vercel configuration
 
-Create another Web Service from the same repo. Root directory: server. Runtime: Node. Build command: `npm ci`. Start command: `npm start`. Select Free instance. Set:
+In the existing project (stable domain `https://prism1-delta.vercel.app`):
 
-- ANALYZER_URL = Python service HTTPS base URL.
-- ANALYZER_API_KEY = exact same analyzer key.
-- MONGODB_URI = Atlas connection URI.
-- GITHUB_TOKEN = optional limited read-only token.
-- APP_ACCESS_KEY = a different random long access key (required).
-- CLIENT_URL = your eventual Vercel HTTPS origin. Update it after frontend creation.
-- TRUST_PROXY = 1 only if a single trusted reverse proxy is in front (verify hosting behavior before enabling).
+- Root directory: `client`
+- Framework preset: Vite; build: `npm run build`; output: `dist`
+- Add two **server-side** environment variables in Production:
+  - `BACKEND_URL=https://prism-api1.onrender.com` (no `/api` suffix)
+  - `APP_ACCESS_KEY` = exact same key set on Express
+- Remove obsolete `VITE_API_URL` (the new frontend does not read it).
+- Do not add MONGODB_URI, GITHUB_TOKEN, SESSION_SECRET, ANALYZER_API_KEY or
+  GROQ_API_KEY to Vercel. Do not prefix any private variable with VITE_.
+- Confirm the project is attached to the Git repository you actually push
+  (the original `Harini085/PRism`, not a stale imported clone). Enable Fluid
+  compute; the proxy is configured for a maximum duration of 300 seconds.
+  See https://vercel.com/docs/functions/configuring-functions/duration.
 
-Confirm /api/health shows storage mongodb. Free Render web services can sleep and cold starts can delay requests; the two services share workspace limits. Avoid keeping them artificially awake. Render's free filesystem is ephemeral, so cloud history requires Atlas. See https://render.com/docs/free
+Save variables and push the upgraded code to the linked Git repository. For a 1.1 upgrade, Python is unchanged. Deploy Express first, frontend last. If the services auto-deploy together,
+wait until all three are ready. Use the latest deployment in each service.
+A temporary error during staggered deployment or free-tier wake-up is possible.
 
-## 5. Vercel frontend
+## 4. Test on the stable domain
 
-Import GitHub repo into a personal Hobby project (for personal/noncommercial portfolio use). Root directory client. Select Vite. Build command npm run build, output directory dist. Set VITE_API_URL to Express HTTPS URL followed by /api. Deploy. Update Express CLIENT_URL to the exact frontend origin. Open the site, use Settings to enter APP_ACCESS_KEY, then run the demo.
+1. Confirm `https://prism-54cd.onrender.com/health` and
+   `https://prism-api1.onrender.com/api/health` return OK (MongoDB storage).
+2. Open the Vercel production domain. Settings/access-key popup should be gone.
+3. Run the demo. Reload its report: same session remains accessible.
+4. Open a **new incognito browser context**. Dashboard and History start empty;
+   the report's URL from the first browser returns not found.
+5. In New Analysis, enter a public repository URL and select its default or
+   another available branch. Run analysis. Verify file coverage and findings.
+6. Switch to Pull request mode and analyze a known public PR.
+7. Register a test account, run a demo, sign out and sign in again; verify the saved report returns. Register a different account in a separate browser context and confirm it cannot see the first account’s report.
+8. Verify Groq output if configured and check Atlas/Render/Vercel usage.
 
-See https://vercel.com/legal/terms
+## Data and capacity behavior
 
-## 6. Optional Groq
+The signed, HttpOnly, Secure, SameSite=Strict cookie has no persistent expiry
+attribute; the server rejects it after 24 hours by default even if the browser
+restores its previous session. Same-browser tabs intentionally share a session,
+while different browser profiles do not. Guest MongoDB reports are scoped to a hashed anonymous session ID and expire with the session. Account reports are instead scoped to the authenticated account ID and remain available after logout and re-login. Account login sessions expire after 24 hours by default and can be revoked at logout. TTL indexes perform eventual deletion of guest reports and expired login records. Guest history is not migrated to accounts. Unscoped legacy
+reports remain in the database but are not accessible through the new app.
+They can be separately archived or removed by the database owner if desired.
 
-Create an API key on your own Groq account if eligible for free usage. Enter it only in the Python service environment. Check the current model catalog and free quota, then choose an available chat model that supports JSON output. Do not enable paid usage. See https://console.groq.com/docs/rate-limits
-
-If Groq is unavailable, static analysis still functions and the report states that AI is unavailable. Do not claim live AI integration until your own API-key test passes.
-
-## Verification
-
-- Browser loads dashboard.
-- API health confirms MongoDB storage.
-- Analyzer health confirms both Tree-sitter languages.
-- Enter app key through Settings.
-- Run sample demo and verify score and findings.
-- Analyze an actual public PR that you are authorized to inspect.
-- Verify report history survives a backend restart.
-- If using optional Groq, confirm AI review summary is marked generated.
-- Check billing and usage dashboards. Do not add payment methods or use paid plans without explicit intent.
-
-Free-tier deployments are not appropriate for production availability or an unrestricted public multi-user service.
+Public anonymous access shares your free GitHub, Groq and hosting quotas. The
+backend has process-local per-session/global request budgets, a daily analysis
+budget and a 3-analysis concurrency cap. These counters reset when Render
+restarts and are not a distributed billing or production abuse-control system.
+Review usage and restrict public access if needed. Avoid artificial keep-alives.
