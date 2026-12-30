@@ -10,6 +10,7 @@ import {analyzeFiles} from "./services/analyzerService.js";
 import {createSessionManager} from "./services/session.js";
 import {initializeStore, storageMode, saveReport, listReports, getReport, deleteReport} from "./services/store.js";
 
+import {createMongoRateStoreFactory} from "./services/rateStore.js";
 import {accounts as defaultAccounts} from "./services/accounts.js";
 
 const defaultStore = {saveReport, listReports, getReport, deleteReport};
@@ -22,7 +23,7 @@ export function createApp({
   production = process.env.NODE_ENV === "production",
   sessionSecret = process.env.SESSION_SECRET,
   ttlHours = process.env.SESSION_TTL_HOURS || 24,
-  store = defaultStore, accounts = defaultAccounts,
+  store = defaultStore, accounts = defaultAccounts, rateStoreFactory,
   analyze = analyzeFiles, fetchPull = fetchPR, fetchSnapshot = fetchBranch, branches = listBranches
 } = {}) {
   if (production && (!appKey || appKey.length < 32)) {
@@ -51,7 +52,8 @@ export function createApp({
 
   const limited = (limit, keyGenerator, message, windowMs = 60000) => rateLimit({
     limit, windowMs, keyGenerator, standardHeaders: "draft-7", legacyHeaders: false,
-    message: {error: message}
+    message: {error: message},
+    ...(rateStoreFactory ? {store: rateStoreFactory(message)} : {})
   });
   const globalSessionLimit = limited(100, () => "session-global", "Too many new sessions. Try again shortly.");
   const ownerKey = req => req.session.accountId || req.session.id;
@@ -162,7 +164,43 @@ export function createApp({
   return app;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// The Vercel runtime imports the app instead of launching a persistent listener.
+// A single promise shares initialization across concurrent requests on each warm instance.
+export function createHostedApp({initialize = initializeHostedApi} = {}) {
+  const hosted = express();
+  hosted.disable("x-powered-by");
+  let pending;
+  hosted.use(async (req, res, next) => {
+    try {
+      if (!pending) {
+        pending = Promise.resolve().then(initialize).catch(err => {
+          pending = undefined;
+          throw err;
+        });
+      }
+      const app = await pending;
+      return app(req, res, next);
+    } catch (err) {
+      console.error("PRism initialization failed:", err.name);
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
+      return res.status(503).json({error:"Backend initialization failed. Check service configuration and retry."});
+    }
+  });
+  return hosted;
+}
+async function initializeHostedApi() {
+  if (!process.env.MONGODB_URI) throw new Error("Production requires MONGODB_URI.");
+  if (!process.env.ANALYZER_API_KEY) throw new Error("Production requires ANALYZER_API_KEY.");
+  // Initialize the DB and indexes before any requests (including /api/health).
+  await initializeStore();
+  await defaultAccounts.initialize();
+  const mongoose = (await import("mongoose")).default;
+  const rateStoreFactory = await createMongoRateStoreFactory(mongoose.connection.db);
+  return createApp({production:true, rateStoreFactory});
+}
+export default createHostedApp();
+
+if (!process.env.VERCEL && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let app;
   try {
     if (process.env.NODE_ENV === "production" && !process.env.MONGODB_URI) throw new Error("Production requires MONGODB_URI.");

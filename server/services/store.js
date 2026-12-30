@@ -8,7 +8,7 @@ export let storageMode = "memory";
 export async function initializeStore() {
   if (process.env.MONGODB_URI) {
     const mongoose = (await import("mongoose")).default;
-    await mongoose.connect(process.env.MONGODB_URI, {serverSelectionTimeoutMS: 10000});
+    await mongoose.connect(process.env.MONGODB_URI, {serverSelectionTimeoutMS: 10000, ...(process.env.VERCEL ? {maxPoolSize:5, minPoolSize:0} : {})});
     model = (await import("../models/Analysis.js")).default;
     await model.init();
     storageMode = "mongodb";
